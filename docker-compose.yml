@@ -1,0 +1,26 @@
+# ghostpickle lab: pickle in isolation -> bronze Delta -> decode in Spark ->
+# silver Delta -> DuckDB read-back. No Databricks, all local.
+#
+#   docker compose run --rm lab          # full run: tests + bronze + silver + duckdb
+#   docker compose run --rm lab python3 -m pytest -q lab/isolated   # just the fast gate
+#
+# Delta output lands under ./data/delta on the host.
+services:
+  lab:
+    build:
+      context: .
+      # Override to move the whole stack together, e.g.:
+      #   args: { SPARK_IMAGE: apache/spark:4.1.0, DELTA_VERSION: "4.1.0" }
+    image: ghostpickle-lab
+    # root so writes to the bind-mounted ./data (owned by the host user) work.
+    user: root
+    volumes:
+      - .:/opt/lab
+    working_dir: /opt/lab
+    environment:
+      PYTHONPATH: /opt/lab
+      DRIVER_MEMORY: 2g
+    # `env` is a clean passthrough: the default command runs the full lab, but
+    # `docker compose run --rm lab python3 ...` or `... pytest ...` also work.
+    entrypoint: ["/usr/bin/env"]
+    command: ["bash", "lab/entrypoint.sh"]
