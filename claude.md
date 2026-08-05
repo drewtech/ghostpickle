@@ -1,7 +1,10 @@
-# Pipeline Lab
+# ghostpickle + lab
 
-A local docker-compose lab for experimenting with Spark transformations outside
-Databricks. Postgres -> Debezium -> Kafka -> Spark -> Delta -> DuckDB.
+`ghostpickle.py` is the actual deliverable: an unpickler that safely decodes
+legacy `bytea` payloads whose classes may no longer exist, without ever
+executing attacker-controlled code. It's under active development. `lab/` is a
+docker-compose harness that exercises/demos/tests it — nothing in `lab/` is
+itself the thing being built.
 
 **The pipeline is scaffolding. The experiment is decoding legacy `bytea` payloads
 in Spark.** Don't gold-plate the ingestion side; do take the decode seriously.
@@ -16,6 +19,15 @@ decode those safely and at scale is the open problem. This lab is where that
 gets figured out without burning cluster time or waiting 7 minutes for a
 pipeline to start.
 
+**This repo's lab does not run Postgres, Debezium, or Kafka** — no CDC
+infrastructure is stood up. `lab/fixtures/generate.py` synthesizes bronze rows
+shaped like Debezium's CDC JSON output (base64 payload + mirrored metadata
+columns) directly, so bronze -> silver -> DuckDB can be exercised in seconds
+without waiting on brokers or connectors. The Postgres/Kafka/Debezium details
+below describe the production system this lab stands in for — useful context
+for shaping the fixtures realistically, not components running in
+`docker-compose.yml`.
+
 ## Stack and versions
 
 Pin these. Version drift between Spark and Delta is the single biggest source of
@@ -23,10 +35,10 @@ wasted time in this kind of setup.
 
 | Component | Version | Notes |
 |---|---|---|
-| Spark | 4.0.x or 4.1.x | Java 17 required |
-| Delta | 4.1+ | Use the suffixed artifact: `delta-spark_4.1_2.13`. Spark 3.5 support is dropped from 4.1 onward |
-| Postgres | 16+ | `wal_level=logical`, `bytea_output=hex` (Debezium only supports hex) |
-| Kafka Connect | `confluentinc/cp-kafka-connect` + `debezium/debezium-connector-postgresql` | Build a custom image; stock Debezium images lack the converters |
+| Spark | 4.0.x or 4.1.x | Java 17 required. **Currently pinned to `apache/spark:4.0.0`** in the Dockerfile |
+| Delta | 4.1+ target, **4.0.0 currently pinned** | Use the suffixed artifact: `delta-spark_4.1_2.13` once on 4.1. Spark 3.5 support is dropped from 4.1 onward. Bump `DELTA_VERSION`/`SCALA_BIN`/`SPARK_IMAGE` together in the Dockerfile to move |
+| Postgres | 16+ | Production only — not run in this lab. `wal_level=logical`, `bytea_output=hex` (Debezium only supports hex) |
+| Kafka Connect | `confluentinc/cp-kafka-connect` + `debezium/debezium-connector-postgresql` | Production only — not run in this lab. Build a custom image; stock Debezium images lack the converters |
 | DuckDB | current | `delta` extension left experimental in May 2026 — now has writes, time travel, Unity Catalog |
 
 Bake all Spark jars into the image. Do **not** use `--packages` at runtime; Ivy
@@ -112,8 +124,9 @@ simulation. Already fixed in `ghostpickle.census`; don't regress it.
 
 ### Message size
 
-base64 is +33%, hex is +100%, on top of blobs that may already be hundreds of KB.
-Raise `max.message.bytes` (topic), `max.request.size` (Connect producer),
+Production-only concern — this lab has no Kafka topic to size. base64 is +33%,
+hex is +100%, on top of blobs that may already be hundreds of KB. In prod,
+raise `max.message.bytes` (topic), `max.request.size` (Connect producer),
 `max.partition.fetch.bytes` (Spark consumer).
 
 ## Code
@@ -178,6 +191,8 @@ placeholder.
 - Is one UDF returning a struct (payload + error) meaningfully faster than the
   current two-pass approach? Current code decodes twice — lab-only shortcut.
 - Proprietary XML format: no parser written yet. Needs the same
-  census-then-decode treatment.
+  census-then-decode treatment. See [plans/xml-census.md](plans/xml-census.md)
+  for the `census_xml()` design and rollout steps — blocked on getting a real
+  sample of XML-format rows, not on implementation effort.
 - Does a stub-based unpickler round-trip cleanly enough to reconstruct real
   legacy objects, or does too much live in `__reduce__` overrides?
