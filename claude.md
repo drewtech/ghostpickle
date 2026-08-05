@@ -75,7 +75,11 @@ grouping by schema ID in `foreachBatch`.
 
 ### TOAST (highest priority — this silently corrupts data)
 
-`bytea` columns over ~2KB are TOASTed. With `REPLICA IDENTITY DEFAULT`, an
+`bytea` columns over ~2KB are TOASTed (approximately — the threshold is
+row-level and compression-first; see
+[plans/payload-size-audit.md](plans/payload-size-audit.md) for the precise
+mechanics, which is why the placeholder must be handled unconditionally
+rather than predicted from column length). With `REPLICA IDENTITY DEFAULT`, an
 UPDATE that doesn't touch the bytea emits `__debezium_unavailable_value`
 instead of the value, and a DELETE has no TOAST columns in `before` at all.
 Merge that into silver naively and you overwrite good data with a sentinel.
@@ -127,7 +131,14 @@ simulation. Already fixed in `ghostpickle.census`; don't regress it.
 Production-only concern — this lab has no Kafka topic to size. base64 is +33%,
 hex is +100%, on top of blobs that may already be hundreds of KB. In prod,
 raise `max.message.bytes` (topic), `max.request.size` (Connect producer),
-`max.partition.fetch.bytes` (Spark consumer).
+`max.partition.fetch.bytes` (Spark consumer) — and `replica.fetch.max.bytes`,
+or broker replication stalls on the same message the producer just cleared.
+
+Size limits from an audit of the actual table, not defaults — and an
+unconstrained app save path can exceed any static limit, so the tail needs a
+claim-check, not a bigger number. Audit queries, projected-size math, the
+mitigation ladder, and the risk assessment live in
+[plans/payload-size-audit.md](plans/payload-size-audit.md).
 
 ## Code
 
