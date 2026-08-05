@@ -1,5 +1,17 @@
 # ghostpickle
 
+```
+    .-~~~-.
+   /  o o  \           _                _          _      _    _
+  |     ~   |    __ _ | |_   ___   ___ | |_  _ __ (_) __ | |__| |  ___
+  |  .   .  |   / _` || ' \ / _ \ (_-< |  _|| '_ \| |/ _|| / /| | / -_)
+  |    .    |   \__, ||_||_|\___/ /__/  \__|| .__/|_|\__||_\_\|_| \___|
+  | .    .  |   |___/                       |_|
+  |   .     |
+  (  .   .  )   decode the dead. execute nothing.
+   \/\/\/\/\/
+```
+
 Decode legacy `bytea` payloads — Python pickle, mostly — whose defining
 classes no longer exist, without ever executing attacker- or
 who-knows-what-controlled code. `ghostpickle.py` is the decoder;
